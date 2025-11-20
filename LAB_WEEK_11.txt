@@ -1,0 +1,57 @@
+ANGGATHA CHANDRA VIRYA / 00000082588
+
+1. Bagian kode yang menangani storing picture:
+// Insert the image/video to MediaStore
+fun insertImageToStore(fileInfo: FileInfo?) {
+    fileInfo?.let {
+        insertToStore(
+            fileInfo,
+            mediaContentHelper.getImageContentUri(),
+            mediaContentHelper.generateImageContentValues(it)
+        )
+    }
+}
+
+
+// Insert the file to MediaStore
+// The file will be copied to the given relative path
+// Input Stream is used to read the file
+// Output Stream is used to write the file
+private fun insertToStore(fileInfo: FileInfo, contentUri: Uri,
+                          contentValues: ContentValues) {
+    executor.execute {
+        val insertedUri = contentResolver.insert(contentUri, contentValues)
+        insertedUri?.let {
+            val inputStream =
+                contentResolver.openInputStream(fileInfo.uri)
+            val outputStream =
+                contentResolver.openOutputStream(insertedUri)
+            IOUtils.copy(inputStream, outputStream)
+        }
+    }
+}
+
+
+2. URI menunjuk ke file yang ada di app-specific external storage, lewat fungsi:
+fun getUriFromFile(file: File): Uri {
+    return FileProvider.getUriForFile(
+        context, "com.example.lab_week_11_b.camera", file
+    )
+}
+URI ini dikirim ke kamera lewat TakePicture(), dan dibaca lagi lewat contentResolver.openInputStream(fileInfo.uri) saat nanti file mau disalin ke MediaStore.
+
+relativePath adalah path folder relatif yang akan digunakan saat menyimpan file ke MediaStore, diambil di sini:
+fun getPicturesFolder(): String =
+    Environment.DIRECTORY_PICTURES   // "Pictures"
+
+fun getVideosFolder(): String =
+    Environment.DIRECTORY_MOVIES     // "Movies"
+
+dan dipakai di sini untuk menaruh item ke mediastore dengan path tersebut:
+this.put(MediaStore.Images.Media.RELATIVE_PATH, fileInfo.relativePath)
+
+3. Pertama, ketika user menekan tombol Photo, MainActivity terlebih dahulu mengecek permission penyimpanan melalui checkStoragePermission(). Jika diizinkan, openImageCapture() dipanggil dan ProviderFileManager.generatePhotoUri() membuat file sementara di app-specific external storage dengan bantuan FileHelper, lalu menghasilkan objek FileInfo yang berisi uri, file, name, relativePath, dan mimeType. URI dari FileInfo tersebut dikirim ke kamera lewat takePictureLauncher.launch(uri). Setelah foto diambil dan disimpan ke URI tersebut, callback launcher memanggil providerFileManager.insertImageToStore(photoInfo), yang kemudian menyusun ContentValues menggunakan MediaContentHelper dan memanggil insertToStore(). Di dalam insertToStore(), aplikasi membuat entry baru di MediaStore melalui contentResolver.insert(), lalu menyalin konten file dari fileInfo.uri (lokasi sementara) ke URI MediaStore yang baru menggunakan openInputStream() dan openOutputStream(). Dengan demikian, file akhirnya tersimpan di folder publik (misalnya Pictures) dan dapat muncul di Gallery.
+
+
+
+
